@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Asset Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --border:    #21262d;
+      --text:      #e6edf3;
+      --muted:     #7d8590;
+      --green:     #00ff88;
+      --red:       #ff4444;
+      --yellow:    #f0c060;
+      --accent:    #58a6ff;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      padding: 24px;
+    }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+    .header h1 {
+      font-size: 18px;
+      letter-spacing: 0.15em;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+    .header .meta { color: var(--muted); font-size: 11px; }
+
+    /* ── KPI Cards ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px 20px;
+    }
+    .kpi .label {
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .kpi .value {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .kpi .sub { color: var(--muted); font-size: 11px; margin-top: 4px; }
+    .pos { color: var(--green) !important; }
+    .neg { color: var(--red) !important; }
+    .neu { color: var(--muted) !important; }
+
+    /* ── Charts ── */
+    .chart-grid {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 20px;
+    }
+    .card-title {
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    .donut-wrap {
+      position: relative;
+      width: 180px;
+      margin: 0 auto 16px;
+    }
+    .donut-wrap canvas { display: block; }
+    .alloc-legend { list-style: none; margin-top: 12px; }
+    .alloc-legend li {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 0;
+      font-size: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .alloc-legend li:last-child { border-bottom: none; }
+    .dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+
+    /* ── Tables ── */
+    .section-title {
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 24px;
+    }
+    th {
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      text-align: left;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 400;
+    }
+    td {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .tr-last td { border-bottom: none; }
+
+    .bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .bar-bg {
+      flex: 1;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      min-width: 60px;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 2px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 10px;
+      background: var(--border);
+      color: var(--muted);
+    }
+
+    .text-right { text-align: right; }
+    .text-mono  { font-family: var(--font-mono); }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header class="header">
+  <h1>▐ Asset Dashboard</h1>
+  <div class="meta">
+    最終更新: {{ summary.snapshots[-1].snapshot_date if summary.snapshots else "—" }}
+    &nbsp;|&nbsp; Snapshot #{{ summary.snapshot_count }}
+  </div>
+</header>
+
+<!-- ── KPI Cards ── -->
+<div class="kpi-grid">
+  <div class="kpi">
+    <div class="label">総資産</div>
+    <div class="value">{{ summary.total_jpy | jpy }}</div>
+    <div class="sub">全口座合計</div>
+  </div>
+
+  <div class="kpi">
+    <div class="label">含み損益</div>
+    {% if summary.total_gain_jpy >= 0 %}
+      <div class="value pos">+{{ summary.total_gain_jpy | jpy }}</div>
+    {% else %}
+      <div class="value neg">{{ summary.total_gain_jpy | jpy }}</div>
+    {% endif %}
+    <div class="sub">株式・投資信託</div>
+  </div>
+
+  <div class="kpi">
+    <div class="label">月額固定費</div>
+    <div class="value">{{ summary.monthly_fixed_jpy | jpy }}</div>
+    <div class="sub">年間 {{ summary.yearly_fixed_jpy | jpy }}</div>
+  </div>
+
+  <div class="kpi">
+    <div class="label">前回比</div>
+    {% if summary.diff_jpy is not none %}
+      {% if summary.diff_jpy >= 0 %}
+        <div class="value pos">+{{ summary.diff_jpy | jpy }}</div>
+        <div class="sub pos">+{{ "%.1f" | format(summary.diff_pct) }}%</div>
+      {% else %}
+        <div class="value neg">{{ summary.diff_jpy | jpy }}</div>
+        <div class="sub neg">{{ "%.1f" | format(summary.diff_pct) }}%</div>
+      {% endif %}
+    {% else %}
+      <div class="value neu">—</div>
+      <div class="sub">初回スナップショット</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ── Charts ── -->
+<div class="chart-grid">
+  <!-- Donut: 資産配分 -->
+  <div class="card">
+    <div class="card-title">資産配分</div>
+    <div class="donut-wrap">
+      <canvas id="donutChart" width="180" height="180"></canvas>
+    </div>
+    <ul class="alloc-legend">
+      {% set colors = ["#58a6ff","#00ff88","#f0c060","#ff7eb3","#a5d6ff"] %}
+      {% for label, pct in allocation.items() %}
+        {% if pct > 0 %}
+        <li>
+          <span>
+            <span class="dot" style="background:{{ colors[loop.index0 % colors|length] }}"></span>
+            {{ label }}
+          </span>
+          <span style="color:{{ colors[loop.index0 % colors|length] }}">{{ pct }}%</span>
+        </li>
+        {% endif %}
+      {% endfor %}
+    </ul>
+  </div>
+
+  <!-- Line: 総資産推移 -->
+  <div class="card">
+    <div class="card-title">総資産推移</div>
+    {% if summary.snapshot_count >= 1 %}
+      <canvas id="lineChart" height="80"></canvas>
+    {% else %}
+      <p style="color:var(--muted);font-size:12px;margin-top:40px;text-align:center;">
+        スナップショットが2回以上になるとグラフが表示されます
+      </p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ── 保有資産一覧 ── -->
+<div class="section-title">保有資産一覧 &nbsp;<span style="color:var(--muted);font-weight:normal;">— 損益率でソート</span></div>
+<table>
+  <thead>
+    <tr>
+      <th>名称</th>
+      <th>区分</th>
+      <th>口座</th>
+      <th class="text-right">現在値 (JPY)</th>
+      <th class="text-right">含み損益</th>
+      <th class="text-right">損益率</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for a in summary.assets %}
+    <tr {% if loop.last %}class="tr-last"{% endif %}>
+      <td>
+        {{ a.name }}
+        {% if a.ticker and a.ticker not in ("—", "-") %}
+          <span class="badge">{{ a.ticker }}</span>
+        {% endif %}
+      </td>
+      <td><span class="badge">{{ a.category }}</span></td>
+      <td style="color:var(--muted)">{{ a.account or "—" }}</td>
+      <td class="text-right">
+        {{ a.current_jpy | jpy }}
+        {% if a.currency != "JPY" %}
+          <br><span style="color:var(--muted);font-size:10px">{{ a.current_price }} {{ a.currency }}</span>
+        {% endif %}
+      </td>
+      <td class="text-right">
+        {% if a.gain_jpy is not none %}
+          <span class="{{ 'pos' if a.gain_jpy >= 0 else 'neg' }}">
+            {% if a.gain_jpy >= 0 %}+{% endif %}{{ a.gain_jpy | jpy }}
+          </span>
+        {% else %}
+          <span style="color:var(--muted)">—</span>
+        {% endif %}
+      </td>
+      <td class="text-right">
+        {% if a.gain_pct is not none %}
+          <span class="{{ 'pos' if a.gain_pct >= 0 else 'neg' }}">
+            {% if a.gain_pct >= 0 %}+{% endif %}{{ "%.1f" | format(a.gain_pct) }}%
+          </span>
+        {% else %}
+          <span style="color:var(--muted)">—</span>
+        {% endif %}
+      </td>
+      <td style="width:100px">
+        {% if a.gain_pct is not none %}
+          <div class="bar-wrap">
+            <div class="bar-bg">
+              <div class="bar-fill"
+                style="width:{{ [a.gain_pct | abs, 50] | min * 2 }}%;
+                       background:{{ '#00ff88' if a.gain_pct >= 0 else '#ff4444' }}">
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- ── サブスク・固定費 ── -->
+<div class="section-title">
+  固定費 &nbsp;
+  <span style="color:var(--muted);font-weight:normal;">月計: {{ summary.monthly_fixed_jpy | jpy }}</span>
+</div>
+<table>
+  <thead>
+    <tr>
+      <th>サービス名</th>
+      <th>カテゴリ</th>
+      <th class="text-right">月額</th>
+      <th>サイクル</th>
+      <th>次回請求</th>
+      <th>支払い方法</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for s in summary.subscriptions %}
+    <tr {% if loop.last %}class="tr-last"{% endif %}>
+      <td>{{ s.name }}</td>
+      <td><span class="badge">{{ s.category or "—" }}</span></td>
+      <td class="text-right">{{ s.monthly_jpy | jpy }}</td>
+      <td style="color:var(--muted)">{{ s.billing_cycle }}</td>
+      <td style="color:var(--muted)">{{ s.next_billing_date or "—" }}</td>
+      <td style="color:var(--muted)">{{ s.payment_method or "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- ── Scripts ── -->
+<script>
+const COLORS = ["#58a6ff","#00ff88","#f0c060","#ff7eb3","#a5d6ff"];
+const alloc  = {{ allocation | tojson }};
+const labels = Object.keys(alloc).filter(k => alloc[k] > 0);
+const values = labels.map(k => alloc[k]);
+
+new Chart(document.getElementById("donutChart"), {
+  type: "doughnut",
+  data: {
+    labels,
+    datasets: [{
+      data: values,
+      backgroundColor: COLORS.slice(0, labels.length),
+      borderWidth: 0,
+      hoverOffset: 4,
+    }],
+  },
+  options: {
+    cutout: "68%",
+    plugins: { legend: { display: false }, tooltip: {
+      callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}%` }
+    }},
+  },
+});
+
+{% if summary.snapshot_count >= 1 %}
+const snapLabels = {{ snap_labels }};
+const snapValues = {{ snap_values }};
+
+new Chart(document.getElementById("lineChart"), {
+  type: "line",
+  data: {
+    labels: snapLabels,
+    datasets: [{
+      label: "総資産 (JPY)",
+      data: snapValues,
+      borderColor: "#58a6ff",
+      backgroundColor: "rgba(88,166,255,0.08)",
+      pointBackgroundColor: "#58a6ff",
+      pointRadius: 4,
+      tension: 0.3,
+      fill: true,
+    }],
+  },
+  options: {
+    scales: {
+      x: {
+        ticks: { color: "#7d8590", font: { family: "monospace", size: 11 } },
+        grid: { color: "#21262d" },
+      },
+      y: {
+        ticks: {
+          color: "#7d8590",
+          font: { family: "monospace", size: 11 },
+          callback: v => "¥" + v.toLocaleString(),
+        },
+        grid: { color: "#21262d" },
+      },
+    },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: { label: ctx => " ¥" + ctx.raw.toLocaleString() }
+      },
+    },
+  },
+});
+{% endif %}
+</script>
+</body>
+</html>
